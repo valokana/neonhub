@@ -1,7 +1,7 @@
--- NEON HUB 3.4 — PREMIUM GLASS UI (with Waypoints Run, Teleport & Share)
+-- NEON HUB 3.5 — PREMIUM GLASS UI (with Waypoints Run, Teleport & Share)
 -- Run the complete file once in your executor.
 
-print("[NeonHub] 3.4 starting")
+print("[NeonHub] 3.5 starting")
 
 local Players = game:GetService("Players")
 
@@ -13,9 +13,40 @@ Leave it unset and the hub runs exactly as before, with no network calls.
 --]]
 
 local nhConfig = (type(NEONHUB_CONFIG) == "table") and NEONHUB_CONFIG or nil
-local nhWebhook = (nhConfig and type(nhConfig.webhook) == "string" and nhConfig.webhook ~= "") and nhConfig.webhook or nil
+nhWebhook = (nhConfig and type(nhConfig.webhook) == "string" and nhConfig.webhook ~= "") and nhConfig.webhook or nil
 local nhCounterNamespace = (nhConfig and type(nhConfig.counter) == "table" and type(nhConfig.counter.namespace) == "string" and nhConfig.counter.namespace ~= "") and nhConfig.counter.namespace or nil
 local nhErrorSent = false
+
+-- The Settings page can change the webhook at runtime. The last saved value is
+-- remembered when the executor supports writefile/readfile; otherwise the link
+-- simply lasts for the current session.
+local function nhSaveWebhook(url)
+	nhWebhook = (type(url) == "string" and url ~= "") and url or nil
+	if type(writefile) == "function" then
+		pcall(writefile, "neonhub_webhook.txt", nhWebhook or "")
+	end
+end
+
+local function nhLoadSavedWebhook()
+	if nhWebhook then
+		return
+	end
+	if type(readfile) ~= "function" or type(isfile) ~= "function" then
+		return
+	end
+	local okFile, exists = pcall(isfile, "neonhub_webhook.txt")
+	if not okFile or not exists then
+		return
+	end
+	local okRead, content = pcall(readfile, "neonhub_webhook.txt")
+	if okRead and type(content) == "string" then
+		content = string.gsub(content, "^%s+", "")
+		content = string.gsub(content, "%s+$", "")
+		if content ~= "" then
+			nhWebhook = content
+		end
+	end
+end
 
 local function nhPost(payload)
 	if not nhWebhook then
@@ -98,7 +129,7 @@ local function nhLogLaunch()
 					{ name = "Platform", value = platform, inline = true },
 					{ name = "Time (UTC)", value = os.date("!%Y-%m-%d %H:%M:%S"), inline = true },
 				},
-				footer = { text = "NEON HUB 3.4" },
+				footer = { text = "NEON HUB 3.5" },
 			} },
 		})
 	end)
@@ -116,13 +147,14 @@ local function nhLogError(message)
 				title = "Script error",
 				color = 15548997,
 				description = "```\n" .. string.sub(tostring(message), 1, 1800) .. "\n```",
-				footer = { text = "NEON HUB 3.4" },
+				footer = { text = "NEON HUB 3.5" },
 			} },
 		})
 	end)
 end
 
 local __nhOk, __nhErr = xpcall(function()
+nhLoadSavedWebhook()
 local Lighting = game:GetService("Lighting")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -334,7 +366,7 @@ logoText.Size = UDim2.fromScale(1,1)
 local title = label(header, "NEON HUB", 19, palette.text, Enum.Font.GothamBlack)
 title.Position = UDim2.fromOffset(68, 10)
 title.Size = UDim2.fromOffset(210, 25)
-local subtitle = label(header, "PREMIUM CLIENT VISUALS  •  v3.4", 9, palette.muted, Enum.Font.GothamMedium)
+local subtitle = label(header, "PREMIUM CLIENT VISUALS  •  v3.5", 9, palette.muted, Enum.Font.GothamMedium)
 subtitle.Position = UDim2.fromOffset(69, 35)
 subtitle.Size = UDim2.fromOffset(260, 16)
 
@@ -814,11 +846,65 @@ cleanDesc = label(cleanCard, "Turn off aura/trail, clear waypoints and restore l
 cleanDesc.Position = UDim2.fromOffset(15,37)
 cleanDesc.Size = UDim2.new(0.72,0,0,18)
 resetBtn = button(cleanCard, "RESET", UDim2.fromOffset(90,34), UDim2.new(1,-106,0.5,-17), false)
+hookCard = card(settings, 150)
+hookTitle = label(hookCard, "DISCORD WEBHOOK", 12, palette.text, Enum.Font.GothamBold)
+hookTitle.Position = UDim2.fromOffset(15, 10)
+hookTitle.Size = UDim2.new(1, -30, 0, 20)
+hookDesc = label(hookCard, "Log launches, errors and shared routes to a Discord channel.", 9, palette.muted)
+hookDesc.Position = UDim2.fromOffset(15, 32)
+hookDesc.Size = UDim2.new(1, -30, 0, 16)
+hookBox = Instance.new("TextBox")
+hookBox.Size = UDim2.new(1, -146, 0, 34)
+hookBox.Position = UDim2.fromOffset(15, 54)
+hookBox.BackgroundColor3 = palette.panel2
+hookBox.BorderSizePixel = 0
+hookBox.Text = nhWebhook or ""
+hookBox.PlaceholderText = "https://discord.com/api/webhooks/..."
+hookBox.PlaceholderColor3 = palette.muted
+hookBox.TextColor3 = palette.text
+hookBox.Font = Enum.Font.Gotham
+hookBox.TextSize = 11
+hookBox.TextXAlignment = Enum.TextXAlignment.Left
+hookBox.ClearTextOnFocus = false
+hookBox.Parent = hookCard
+corner(hookBox, 8)
+stroke(hookBox, Color3.fromRGB(94, 99, 145), 0.5, 1)
+hookSave = button(hookCard, "SAVE", UDim2.fromOffset(116, 34), UDim2.new(1, -131, 0, 54), true)
+hookStatus = label(hookCard, nhWebhook and "Webhooks are ON." or "Webhooks are OFF. Paste a link and press SAVE.", 9, nhWebhook and Color3.fromRGB(120, 220, 170) or palette.muted)
+hookStatus.Position = UDim2.fromOffset(15, 98)
+hookStatus.Size = UDim2.new(1, -30, 0, 16)
+hookHint = label(hookCard, "Clear the field and SAVE to turn it off. Saved locally when the executor allows files.", 9, palette.muted)
+hookHint.Position = UDim2.fromOffset(15, 118)
+hookHint.Size = UDim2.new(1, -30, 0, 16)
+connect(hookSave.MouseButton1Click, function()
+	local url = hookBox.Text
+	url = string.gsub(url, "^%s+", "")
+	url = string.gsub(url, "%s+$", "")
+	if url == "" then
+		nhSaveWebhook(nil)
+		hookBox.Text = ""
+		hookStatus.Text = "Webhooks are OFF."
+		hookStatus.TextColor3 = palette.muted
+		addStatus("Webhook disabled")
+		return
+	end
+	if not string.match(url, "^https?://") then
+		hookStatus.Text = "A webhook link must start with https://"
+		hookStatus.TextColor3 = palette.orange
+		addStatus("Invalid webhook link")
+		return
+	end
+	nhSaveWebhook(url)
+	hookBox.Text = url
+	hookStatus.Text = "Webhooks are ON."
+	hookStatus.TextColor3 = Color3.fromRGB(120, 220, 170)
+	addStatus("Webhook saved")
+end)
 -- About page
 sectionTitle(about, "About Neon Hub", "A compact local visual interface.")
 aboutCard = card(about, 150, Color3.fromRGB(24,22,47))
 gradient(aboutCard, {Color3.fromRGB(35,25,68), Color3.fromRGB(18,37,57)}, 20)
-aboutTitle = label(aboutCard, "NEON HUB 3.4", 22, palette.text, Enum.Font.GothamBlack)
+aboutTitle = label(aboutCard, "NEON HUB 3.5", 22, palette.text, Enum.Font.GothamBlack)
 aboutTitle.Position = UDim2.fromOffset(18,18)
 aboutTitle.Size = UDim2.new(1,-36,0,30)
 aboutBody = label(aboutCard, "Premium glass-inspired interface\nClient-side visual effects & local waypoint navigation\nBulk waypoint sharing across accounts", 11, Color3.fromRGB(190,195,220))
@@ -850,7 +936,7 @@ hotkeyBody.Position = UDim2.fromOffset(16, 30)
 hotkeyBody.Size = UDim2.new(1, -32, 1, -40)
 hotkeyBody.TextYAlignment = Enum.TextYAlignment.Top
 
-buildLine = label(about, "BUILD 3.4   •   CLIENT-SIDE ONLY", 9, palette.muted, Enum.Font.GothamBold)
+buildLine = label(about, "BUILD 3.5   •   CLIENT-SIDE ONLY", 9, palette.muted, Enum.Font.GothamBold)
 buildLine.Size = UDim2.new(1, 0, 0, 18)
 -- Footer status line
 footer = Instance.new("Frame")
