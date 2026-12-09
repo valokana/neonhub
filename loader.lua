@@ -59,6 +59,26 @@ local function httpGet(url)
 	return nil
 end
 
+-- Optional: config.lua next to the hub in the same repository. It must
+-- return a table, e.g. { webhook = "...", counter = { namespace = "..." } }.
+local CONFIG_NAME = "config.lua"
+
+local function loadConfig()
+	for _, source in ipairs(SOURCES) do
+		local body = httpGet(source.base .. CONFIG_NAME)
+		if type(body) == "string" and #body > 0 and #body < 20000 then
+			local configChunk = loadstring(body, "NeonHubConfig")
+			if configChunk then
+				local ok, result = pcall(configChunk)
+				if ok and type(result) == "table" then
+					return result
+				end
+			end
+		end
+	end
+	return nil
+end
+
 local tried = {}
 local sourceName, code
 
@@ -85,6 +105,11 @@ if not code then
 	end
 	warn("[NeonHub] Open one of those links in a browser. A 404 there means the repository is private, renamed, or the file is missing.")
 	return
+end
+
+local config = loadConfig()
+if config then
+	NEONHUB_CONFIG = config
 end
 
 local chunk, compileError = loadstring(code, "NeonHub")

@@ -1,9 +1,128 @@
--- NEON HUB 3.3 — PREMIUM GLASS UI (with Waypoints Run, Teleport & Share)
+-- NEON HUB 3.4 — PREMIUM GLASS UI (with Waypoints Run, Teleport & Share)
 -- Run the complete file once in your executor.
 
-print("[NeonHub] 3.3 starting")
+print("[NeonHub] 3.4 starting")
 
 local Players = game:GetService("Players")
+
+--[[ Webhooks (optional) ------------------------------------------------------
+The loader passes a config table as the global NEONHUB_CONFIG:
+    { webhook = "https://discord.com/api/webhooks/...",
+      counter = { namespace = "neonhub-something" } }
+Leave it unset and the hub runs exactly as before, with no network calls.
+--]]
+
+local nhConfig = (type(NEONHUB_CONFIG) == "table") and NEONHUB_CONFIG or nil
+local nhWebhook = (nhConfig and type(nhConfig.webhook) == "string" and nhConfig.webhook ~= "") and nhConfig.webhook or nil
+local nhCounterNamespace = (nhConfig and type(nhConfig.counter) == "table" and type(nhConfig.counter.namespace) == "string" and nhConfig.counter.namespace ~= "") and nhConfig.counter.namespace or nil
+local nhErrorSent = false
+
+local function nhPost(payload)
+	if not nhWebhook then
+		return false, "no webhook"
+	end
+	local okJson, body = pcall(function()
+		return game:GetService("HttpService"):JSONEncode(payload)
+	end)
+	if not okJson or type(body) ~= "string" then
+		return false, "json failed"
+	end
+	local headers = { ["Content-Type"] = "application/json" }
+	local send = nil
+	if type(request) == "function" then
+		send = function()
+			return request({ Url = nhWebhook, Method = "POST", Headers = headers, Body = body })
+		end
+	elseif type(http_request) == "function" then
+		send = function()
+			return http_request({ Url = nhWebhook, Method = "POST", Headers = headers, Body = body })
+		end
+	elseif type(syn) == "table" and type(syn.request) == "function" then
+		send = function()
+			return syn.request({ Url = nhWebhook, Method = "POST", Headers = headers, Body = body })
+		end
+	elseif type(http) == "table" and type(http.post) == "function" then
+		send = function()
+			return http.post(nhWebhook, body, headers)
+		end
+	end
+	if not send then
+		return false, "executor has no POST"
+	end
+	local okSend = pcall(send)
+	return okSend, okSend and "sent" or "request failed"
+end
+
+local function nhLogLaunch()
+	if not nhWebhook then
+		return
+	end
+	task.spawn(function()
+		local count = nil
+		if nhCounterNamespace then
+			local okHit, response = pcall(function()
+				return game:HttpGet("https://abacus.jasoncameron.dev/hit/" .. nhCounterNamespace .. "/launch")
+			end)
+			if okHit and type(response) == "string" then
+				count = tonumber(string.match(response, "\"value\"%s*:%s*(%d+)"))
+			end
+		end
+		local executorName = "unknown"
+		if type(identifyexecutor) == "function" then
+			local okExec, name = pcall(identifyexecutor)
+			if okExec and type(name) == "string" then
+				executorName = name
+			end
+		end
+		local uis = game:GetService("UserInputService")
+		local platform = (uis.TouchEnabled and not uis.KeyboardEnabled) and "Mobile" or "PC"
+		local localPlayer = Players.LocalPlayer
+		local who = "unknown"
+		if localPlayer then
+			who = localPlayer.Name .. " (" .. tostring(localPlayer.UserId) .. ")"
+		end
+		local server = tostring(game.JobId)
+		if server == "" then
+			server = "studio"
+		end
+		nhPost({
+			username = "NEON HUB",
+			embeds = { {
+				title = count and ("Launch #" .. count) or "Launch",
+				color = 6708607,
+				fields = {
+					{ name = "Player", value = string.sub(who, 1, 200), inline = true },
+					{ name = "Place", value = tostring(game.PlaceId), inline = true },
+					{ name = "Server", value = string.sub(server, 1, 200), inline = false },
+					{ name = "Executor", value = string.sub(executorName, 1, 200), inline = true },
+					{ name = "Platform", value = platform, inline = true },
+					{ name = "Time (UTC)", value = os.date("!%Y-%m-%d %H:%M:%S"), inline = true },
+				},
+				footer = { text = "NEON HUB 3.4" },
+			} },
+		})
+	end)
+end
+
+local function nhLogError(message)
+	if nhErrorSent or not nhWebhook then
+		return
+	end
+	nhErrorSent = true
+	task.spawn(function()
+		nhPost({
+			username = "NEON HUB",
+			embeds = { {
+				title = "Script error",
+				color = 15548997,
+				description = "```\n" .. string.sub(tostring(message), 1, 1800) .. "\n```",
+				footer = { text = "NEON HUB 3.4" },
+			} },
+		})
+	end)
+end
+
+local __nhOk, __nhErr = xpcall(function()
 local Lighting = game:GetService("Lighting")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -215,7 +334,7 @@ logoText.Size = UDim2.fromScale(1,1)
 local title = label(header, "NEON HUB", 19, palette.text, Enum.Font.GothamBlack)
 title.Position = UDim2.fromOffset(68, 10)
 title.Size = UDim2.fromOffset(210, 25)
-local subtitle = label(header, "PREMIUM CLIENT VISUALS  •  v3.3", 9, palette.muted, Enum.Font.GothamMedium)
+local subtitle = label(header, "PREMIUM CLIENT VISUALS  •  v3.4", 9, palette.muted, Enum.Font.GothamMedium)
 subtitle.Position = UDim2.fromOffset(69, 35)
 subtitle.Size = UDim2.fromOffset(260, 16)
 
@@ -699,7 +818,7 @@ resetBtn = button(cleanCard, "RESET", UDim2.fromOffset(90,34), UDim2.new(1,-106,
 sectionTitle(about, "About Neon Hub", "A compact local visual interface.")
 aboutCard = card(about, 150, Color3.fromRGB(24,22,47))
 gradient(aboutCard, {Color3.fromRGB(35,25,68), Color3.fromRGB(18,37,57)}, 20)
-aboutTitle = label(aboutCard, "NEON HUB 3.3", 22, palette.text, Enum.Font.GothamBlack)
+aboutTitle = label(aboutCard, "NEON HUB 3.4", 22, palette.text, Enum.Font.GothamBlack)
 aboutTitle.Position = UDim2.fromOffset(18,18)
 aboutTitle.Size = UDim2.new(1,-36,0,30)
 aboutBody = label(aboutCard, "Premium glass-inspired interface\nClient-side visual effects & local waypoint navigation\nBulk waypoint sharing across accounts", 11, Color3.fromRGB(190,195,220))
@@ -731,7 +850,7 @@ hotkeyBody.Position = UDim2.fromOffset(16, 30)
 hotkeyBody.Size = UDim2.new(1, -32, 1, -40)
 hotkeyBody.TextYAlignment = Enum.TextYAlignment.Top
 
-buildLine = label(about, "BUILD 3.3   •   CLIENT-SIDE ONLY", 9, palette.muted, Enum.Font.GothamBold)
+buildLine = label(about, "BUILD 3.4   •   CLIENT-SIDE ONLY", 9, palette.muted, Enum.Font.GothamBold)
 buildLine.Size = UDim2.new(1, 0, 0, 18)
 -- Footer status line
 footer = Instance.new("Frame")
@@ -993,10 +1112,13 @@ shareBox.ZIndex = 62
 shareBox.Parent = shareCard
 corner(shareBox, 10)
 stroke(shareBox, Color3.fromRGB(94, 99, 145), 0.5, 1)
-shareClose = button(shareCard, "CLOSE", UDim2.fromOffset(130, 36), UDim2.new(1, -160, 1, -52), false)
+shareClose = button(shareCard, "CLOSE", UDim2.fromOffset(132, 36), UDim2.fromOffset(310, 198), false)
 shareClose.ZIndex = 62
-sharePrimary = button(shareCard, "COPY CODE", UDim2.fromOffset(160, 36), UDim2.new(1, -332, 1, -52), true)
+sharePrimary = button(shareCard, "COPY CODE", UDim2.fromOffset(132, 36), UDim2.fromOffset(164, 198), true)
 sharePrimary.ZIndex = 62
+shareSend = button(shareCard, "SEND", UDim2.fromOffset(132, 36), UDim2.fromOffset(18, 198), false)
+shareSend.ZIndex = 62
+shareSend.Visible = false
 local function encodeWaypoints()
 if #waypoints == 0 then return nil end
 local chunks = {}
@@ -1070,12 +1192,14 @@ shareTitle.Text = "EXPORT WAYPOINTS"
 shareHint.Text = "Copy this code and send it. Import it on another account to load the same points."
 shareBox.Text = code
 sharePrimary.Text = "COPY CODE"
+shareSend.Visible = nhWebhook ~= nil
 else
 shareMode = "import"
 shareTitle.Text = "IMPORT WAYPOINTS"
 shareHint.Text = "Paste a shared code below. Valid points are added, duplicates are skipped."
 shareBox.Text = ""
 sharePrimary.Text = "IMPORT CODE"
+shareSend.Visible = false
 end
 shareOverlay.Visible = true
 end
@@ -1105,6 +1229,22 @@ local added, duplicates = importWaypointCoords(coords)
 addStatus("Imported " .. added .. " waypoints" .. (duplicates > 0 and (" / duplicates " .. duplicates) or "") .. (skipped > 0 and (" / skipped " .. skipped) or ""))
 closeShare()
 end
+end)
+connect(shareSend.MouseButton1Click, function()
+	if shareBox.Text == "" then
+		addStatus("Nothing to send")
+		return
+	end
+	local code = shareBox.Text
+	local playerName = player.Name
+	addStatus("Sending route to Discord...")
+	task.spawn(function()
+		local sent, reason = nhPost({
+			username = "NEON HUB",
+			content = "**Route shared by " .. playerName .. "**\n```\n" .. string.sub(code, 1, 1800) .. "\n```",
+		})
+		addStatus(sent and "Route sent to Discord" or ("Discord: " .. tostring(reason)))
+	end)
 end)
 connect(exportWpBtn.MouseButton1Click, function() openShare("export") end)
 connect(importWpBtn.MouseButton1Click, function() openShare("import") end)
@@ -1516,3 +1656,19 @@ end)
 selectPage("Dashboard")
 addStatus("All systems ready  •  RightShift hides / shows")
 print("[NeonHub] UI created")
+nhLogLaunch()
+end, function(e)
+	local text = tostring(e)
+	local okTrace, trace = pcall(function()
+		return debug.traceback("", 2)
+	end)
+	if okTrace and type(trace) == "string" then
+		text = text .. "\n" .. trace
+	end
+	nhLogError(text)
+	return text
+end)
+
+if not __nhOk then
+	warn("[NeonHub] " .. tostring(__nhErr))
+end
