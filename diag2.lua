@@ -13,11 +13,15 @@ local function say(msg)
 	print("[DIAG2] " .. tostring(msg))
 end
 
-local function hasGlobal(name)
-	local ok, value = pcall(function()
-		return _G[name]
-	end)
-	return ok and type(value) == "function"
+-- Xeno and some other executors expose these as globals of the executor
+-- environment but do NOT mirror them into _G, so _G[name] is a false negative.
+-- Read the names directly instead.
+local function yes(value)
+	return value and "yes" or "no"
+end
+
+local function isFn(value)
+	return type(value) == "function"
 end
 
 local function listFiles()
@@ -101,15 +105,21 @@ fixed("executor: " .. executor)
 fixed("time: " .. os.date("!%Y-%m-%d %H:%M:%S") .. " UTC")
 
 local caps = {}
-for _, name in ipairs({ "writefile", "readfile", "isfile", "listfiles", "makefolder", "delfile", "request", "http_request" }) do
-	caps[#caps + 1] = name .. (hasGlobal(name) and "=yes" or "=no")
-end
-local synReq = (type(syn) == "table" and type(syn.request) == "function")
-fixed("api: " .. table.concat(caps, " ") .. " syn.request=" .. (synReq and "yes" or "no"))
+caps[#caps + 1] = "writefile=" .. yes(isFn(writefile))
+caps[#caps + 1] = "readfile=" .. yes(isFn(readfile))
+caps[#caps + 1] = "isfile=" .. yes(isFn(isfile))
+caps[#caps + 1] = "listfiles=" .. yes(isFn(listfiles))
+caps[#caps + 1] = "makefolder=" .. yes(isFn(makefolder))
+caps[#caps + 1] = "delfile=" .. yes(isFn(delfile))
+caps[#caps + 1] = "request=" .. yes(isFn(request))
+caps[#caps + 1] = "http_request=" .. yes(isFn(http_request))
+local synReq = type(syn) == "table" and isFn(syn.request)
+local httpPost = type(http) == "table" and isFn(http.post)
+fixed("api: " .. table.concat(caps, " ") .. " syn.request=" .. yes(synReq) .. " http.post=" .. yes(httpPost))
 
 -- PATCH support.
 do
-	local canPatch = hasGlobal("request") or hasGlobal("http_request") or synReq
+	local canPatch = isFn(request) or isFn(http_request) or synReq
 	if not canPatch then
 		fixed("PATCH: no request-style function (only http.post?)")
 	else
@@ -228,12 +238,15 @@ local function localLines()
 	end
 
 	if #mine == 0 then
-		out[#out + 1] = "listfiles: no nhdiag_*.json"
+		out[#out + 1] = "WORKSPACE: 0 files -> run diag2 on BOTH accounts"
+	elseif #mine == 1 then
+		out[#out + 1] = "WORKSPACE: 1 file -> second client not running diag2, or folder not shared"
 	else
-		out[#out + 1] = "listfiles: " .. #mine .. " diag file(s) ->"
-		for _, line in ipairs(mine) do
-			out[#out + 1] = "  " .. line
-		end
+		out[#out + 1] = "WORKSPACE: " .. #mine .. " files -> SHARED OK"
+	end
+	out[#out + 1] = "listfiles: " .. #mine .. " diag file(s) ->"
+	for _, line in ipairs(mine) do
+		out[#out + 1] = "  " .. line
 	end
 	return out
 end
@@ -346,17 +359,17 @@ local function render()
 	for _, line in ipairs(fixedLines) do
 		all[#all + 1] = line
 	end
-	all[#all + 1] = ""
-	all[#all + 1] = "-- workspace (refreshes every 3s) --"
-	for _, line in ipairs(currentLocal) do
-		all[#all + 1] = line
-	end
 	if #resultLines > 0 then
 		all[#all + 1] = ""
 		all[#all + 1] = "-- test result --"
 		for _, line in ipairs(resultLines) do
 			all[#all + 1] = line
 		end
+	end
+	all[#all + 1] = ""
+	all[#all + 1] = "-- workspace (refreshes every 3s) --"
+	for _, line in ipairs(currentLocal) do
+		all[#all + 1] = line
 	end
 	text.Text = table.concat(all, "\n")
 end
